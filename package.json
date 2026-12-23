@@ -1,7 +1,7 @@
 {
   "name": "registretto",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "scripts": { "dev": "vite", "build": "tsc && vite build", "tauri": "tauri" },
   "dependencies": {

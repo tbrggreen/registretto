@@ -5,55 +5,9 @@ const WINDOW_WIDTH: f64 = 500.0;
 const TRAY_HEIGHT: f64 = 302.0;
 const CENTERED_HEIGHT: f64 = 336.0;
 
-#[cfg(not(target_os = "macos"))]
 fn tray_image() -> tauri::image::Image<'static> {
-    let mut px = vec![0u8; 32 * 32 * 4];
-    for y in 0..32 { for x in 0..32 {
-        let i = (y * 32 + x) * 4;
-        // Rounded blue tile with a white, compact “A” glyph.
-        let dx = if x < 5 { 5 - x } else if x > 26 { x - 26 } else { 0 };
-        let dy = if y < 5 { 5 - y } else if y > 26 { y - 26 } else { 0 };
-        if dx * dx + dy * dy <= 25 {
-            px[i..i+4].copy_from_slice(&[76, 110, 245, 255]);
-            let ax = x as i32; let ay = y as i32;
-            if ((ax - 16).abs() <= 2 && ay >= 9 && ay <= 23) ||
-               (ay >= 15 && ay <= 17 && ax >= 10 && ax <= 22) ||
-               ((ax - 16).abs() >= 3 && (ax - 16).abs() <= 6 && ay >= 15 && ay <= 19) {
-                px[i..i+4].copy_from_slice(&[255, 255, 255, 255]);
-            }
-        }
-    }}
-    tauri::image::Image::new_owned(px, 32, 32)
-}
-
-#[cfg(target_os = "macos")]
-fn mac_tray_image() -> tauri::image::Image<'static> {
-    // Compact 18×18 menu-bar version of the app's blue tile and white A icon.
-    const A: [&str; 7] = ["01110", "10001", "10001", "11111", "10001", "10001", "10001"];
-    let mut px = vec![0u8; 18 * 18 * 4];
-    for y in 0..18 {
-        for x in 0..18 {
-            let dx = if x < 4 { 4 - x } else if x > 13 { x - 13 } else { 0 };
-            let dy = if y < 4 { 4 - y } else if y > 13 { y - 13 } else { 0 };
-            if dx * dx + dy * dy <= 16 {
-                let i = (y * 18 + x) * 4;
-                px[i..i + 4].copy_from_slice(&[76, 110, 245, 255]);
-            }
-        }
-    }
-    for (row, line) in A.iter().enumerate() {
-        for (column, bit) in line.bytes().enumerate() {
-            if bit == b'1' {
-                for dy in 0..2 {
-                    for dx in 0..2 {
-                        let i = ((2 + row * 2 + dy) * 18 + 4 + column * 2 + dx) * 4;
-                        px[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
-                    }
-                }
-            }
-        }
-    }
-    tauri::image::Image::new_owned(px, 18, 18)
+    tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+        .expect("failed to load application icon")
 }
 
 fn show_centered_window(app: &tauri::AppHandle, centered_mode: &AtomicBool) {
@@ -180,9 +134,6 @@ pub fn run() {
             let saved_language_path = language_path.clone();
             let open_window_mode = Arc::clone(&setup_mode);
             let tooltip_text = if english { "Register — text case converter" } else { "Регистр — изменение регистра текста" };
-            #[cfg(target_os = "macos")]
-            let tray_builder = TrayIconBuilder::with_id("registretto-tray").icon(mac_tray_image());
-            #[cfg(not(target_os = "macos"))]
             let tray_builder = TrayIconBuilder::with_id("registretto-tray").icon(tray_image());
             tray_builder
                 .tooltip(tooltip_text)
