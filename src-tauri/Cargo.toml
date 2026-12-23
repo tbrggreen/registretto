@@ -1,6 +1,6 @@
 [package]
 name = "registretto"
-version = "1.0.2"
+version = "1.0.3"
 description = "Быстрое изменение регистра текста"
 authors = ["Registretto"]
 edition = "2021"

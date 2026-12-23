@@ -122,6 +122,7 @@ pub fn run() {
     let setup_mode = Arc::clone(&centered_mode);
     let focus_mode = Arc::clone(&centered_mode);
     let tray_mode = Arc::clone(&centered_mode);
+    let reopen_mode = Arc::clone(&centered_mode);
     #[cfg(target_os = "macos")]
     let autostart = tauri_plugin_autostart::Builder::new()
         .arg("--from-autostart")
@@ -216,6 +217,20 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("ошибка запуска приложения");
+        .build(tauri::generate_context!())
+        .expect("ошибка запуска приложения")
+        .run(move |app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
+                if has_visible_windows {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                } else {
+                    show_centered_window(app, &reopen_mode);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (&app, &event, &reopen_mode);
+        });
 }
