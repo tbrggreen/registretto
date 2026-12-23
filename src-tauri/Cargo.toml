@@ -1,6 +1,6 @@
 [package]
 name = "registretto"
-version = "1.0.1"
+version = "1.0.2"
 description = "Быстрое изменение регистра текста"
 authors = ["Registretto"]
 edition = "2021"
@@ -16,3 +16,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"

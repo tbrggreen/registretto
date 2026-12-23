@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Основные разрешения приложения",
   "windows": ["main"],
-  "permissions": ["core:default", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-minimize", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text"]
 }

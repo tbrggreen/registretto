@@ -1,5 +1,6 @@
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./style.css";
 
 type Entry = { input: string; output: string; mode: string; createdAt: number };
@@ -9,13 +10,16 @@ const LANGUAGE_KEY = "registretto.language.v1";
 type Language = "ru" | "en";
 let language: Language = localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "ru";
 const strings = {
-  ru: { actions: "Действия с текстом", modes: "Регистр текста", upper: "ПРОПИСНЫЕ", lower: "строчные", sentence: "Как в предложении", history: "История", clear: "Очистить", clearTitle: "Очистить поля", source: "Исходный текст", paste: "↓ Вставить из буфера", inputPlaceholder: "Введите или вставьте текст…", result: "Результат", copy: "▢ Скопировать", outputPlaceholder: "Здесь появится результат", recent: "за последние 24 часа", empty: "Пока здесь пусто", restore: "Двойной щелчок — восстановить оба текста", local: "Текст обрабатывается на устройстве", changeMode: "Измените регистр кнопкой выше", pasted: "Текст вставлен из буфера", pasteError: "Не удалось прочитать буфер обмена", copied: "Скопировано в буфер обмена", copyError: "Не удалось скопировать текст", cleared: "Поля очищены · история сохранена", done: "Готово · сохранено в историю", restored: "Запись восстановлена" },
-  en: { actions: "Text actions", modes: "Text case", upper: "UPPERCASE", lower: "lowercase", sentence: "Sentence case", history: "History", clear: "Clear", clearTitle: "Clear fields", source: "Source text", paste: "↓ Paste from clipboard", inputPlaceholder: "Type or paste text…", result: "Result", copy: "▢ Copy", outputPlaceholder: "Your result will appear here", recent: "last 24 hours", empty: "Nothing here yet", restore: "Double-click to restore both texts", local: "Text stays on this device", changeMode: "Choose a case option above", pasted: "Text pasted from clipboard", pasteError: "Could not read the clipboard", copied: "Copied to clipboard", copyError: "Could not copy text", cleared: "Fields cleared · history kept", done: "Done · saved to history", restored: "Entry restored" }
+  ru: { actions: "Действия с текстом", modes: "Регистр текста", upper: "ПРОПИСНЫЕ", lower: "строчные", sentence: "Как в предложении", history: "История", clear: "Очистить", clearTitle: "Очистить поля", minimize: "Свернуть окно", source: "Исходный текст", paste: "↓ Вставить из буфера", inputPlaceholder: "Введите или вставьте текст…", result: "Результат", copy: "▢ Скопировать", outputPlaceholder: "Здесь появится результат", recent: "за последние 24 часа", empty: "Пока здесь пусто", restore: "Двойной щелчок — восстановить оба текста", local: "Текст обрабатывается на устройстве", changeMode: "Измените регистр кнопкой выше", pasted: "Текст вставлен из буфера", pasteError: "Не удалось прочитать буфер обмена", copied: "Скопировано в буфер обмена", copyError: "Не удалось скопировать текст", cleared: "Поля очищены · история сохранена", done: "Готово · сохранено в историю", restored: "Запись восстановлена" },
+  en: { actions: "Text actions", modes: "Text case", upper: "UPPERCASE", lower: "lowercase", sentence: "Sentence case", history: "History", clear: "Clear", clearTitle: "Clear fields", minimize: "Minimize window", source: "Source text", paste: "↓ Paste from clipboard", inputPlaceholder: "Type or paste text…", result: "Result", copy: "▢ Copy", outputPlaceholder: "Your result will appear here", recent: "last 24 hours", empty: "Nothing here yet", restore: "Double-click to restore both texts", local: "Text stays on this device", changeMode: "Choose a case option above", pasted: "Text pasted from clipboard", pasteError: "Could not read the clipboard", copied: "Copied to clipboard", copyError: "Could not copy text", cleared: "Fields cleared · history kept", done: "Done · saved to history", restored: "Entry restored" }
 };
 const t = (key: keyof typeof strings.ru) => strings[language][key];
 
 document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
   <main class="shell">
+    <div id="windowTitlebar" class="window-titlebar">
+      <button id="minimize" class="minimize" title="Свернуть окно" data-i18n-title="minimize" data-i18n-aria="minimize" aria-label="Свернуть окно">−</button>
+    </div>
     <nav class="toolbar" aria-label="Действия с текстом" data-i18n-aria="actions">
       <div class="modes" aria-label="Регистр текста" data-i18n-aria="modes">
         <button data-mode="upper" class="mode" title="ПРОПИСНЫЕ" data-i18n-title="upper"><span>АБВ</span></button>
@@ -39,6 +43,7 @@ const result = document.querySelector<HTMLTextAreaElement>("#result")!;
 const copy = document.querySelector<HTMLButtonElement>("#copy")!;
 const status = document.querySelector<HTMLSpanElement>("#status")!;
 const list = document.querySelector<HTMLDivElement>("#historyList")!;
+const appWindow = getCurrentWindow();
 let mode = "sentence";
 
 function applyLanguage(next: string) {
@@ -51,6 +56,10 @@ function applyLanguage(next: string) {
   document.querySelectorAll<HTMLTextAreaElement>("[data-i18n-placeholder]").forEach(element => { element.placeholder = t(element.dataset.i18nPlaceholder as keyof typeof strings.ru); });
   status.textContent = t("local");
   renderHistory();
+}
+
+function applyPresentationMode(next: string) {
+  document.querySelector<HTMLDivElement>("#app")!.classList.toggle("tray-mode", next === "tray");
 }
 
 function history(): Entry[] {
@@ -95,7 +104,12 @@ document.querySelector<HTMLButtonElement>("#clear")!.addEventListener("click", (
 const toggle = document.querySelector<HTMLButtonElement>("#historyToggle")!;
 toggle.addEventListener("click", () => { const opened = toggle.getAttribute("aria-expanded") !== "true"; toggle.setAttribute("aria-expanded", String(opened)); document.querySelector("#historyPanel")!.classList.toggle("open", opened); document.querySelector("#historyPanel")!.setAttribute("aria-hidden", String(!opened)); if (opened) renderHistory(); });
 applyLanguage(language);
+document.querySelector<HTMLButtonElement>("#minimize")!.addEventListener("click", () => { void appWindow.minimize(); });
+document.querySelector<HTMLDivElement>("#windowTitlebar")!.addEventListener("mousedown", event => {
+  if (event.button === 0 && !(event.target as HTMLElement).closest("button")) void appWindow.startDragging();
+});
 void listen<string>("language-changed", event => applyLanguage(event.payload));
+void listen<string>("presentation-mode", event => applyPresentationMode(event.payload));
 window.setInterval(() => {
   const entries = history();
   if (document.querySelector<HTMLButtonElement>("#historyToggle")!.getAttribute("aria-expanded") === "true") renderHistory();

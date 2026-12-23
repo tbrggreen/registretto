@@ -1,4 +1,9 @@
-use tauri::{menu::{CheckMenuItem, Menu, MenuItem, Submenu}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, Emitter, Manager, PhysicalPosition, PhysicalSize};
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+use tauri::{menu::{CheckMenuItem, Menu, MenuItem, Submenu}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
+
+const WINDOW_WIDTH: f64 = 500.0;
+const TRAY_HEIGHT: f64 = 302.0;
+const CENTERED_HEIGHT: f64 = 336.0;
 
 #[cfg(not(target_os = "macos"))]
 fn tray_image() -> tauri::image::Image<'static> {
@@ -51,8 +56,32 @@ fn mac_tray_image() -> tauri::image::Image<'static> {
     tauri::image::Image::new_owned(px, 18, 18)
 }
 
-fn show_window(app: &tauri::AppHandle, tray_rect: tauri::Rect) {
+fn show_centered_window(app: &tauri::AppHandle, centered_mode: &AtomicBool) {
+    centered_mode.store(true, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_size(LogicalSize::new(WINDOW_WIDTH, CENTERED_HEIGHT));
+        let _ = window.set_always_on_top(false);
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = app.emit("presentation-mode", "center");
+    }
+}
+
+fn toggle_tray_window(app: &tauri::AppHandle, tray_rect: tauri::Rect, centered_mode: &AtomicBool) {
+    if let Some(window) = app.get_webview_window("main") {
+        let visible = window.is_visible().unwrap_or(false);
+        let minimized = window.is_minimized().unwrap_or(false);
+        if visible && !minimized {
+            let _ = window.hide();
+            return;
+        }
+
+        centered_mode.store(false, Ordering::Relaxed);
+        let _ = window.unminimize();
+        let _ = window.set_size(LogicalSize::new(WINDOW_WIDTH, TRAY_HEIGHT));
+        let _ = window.set_always_on_top(true);
         let scale = window.scale_factor().unwrap_or(1.0);
         let tray_position: PhysicalPosition<i32> = tray_rect.position.to_physical(scale);
         let tray_size: PhysicalSize<u32> = tray_rect.size.to_physical(scale);
@@ -81,28 +110,49 @@ fn show_window(app: &tauri::AppHandle, tray_rect: tauri::Rect) {
         let _ = window.set_position(PhysicalPosition::new(x, y));
         let _ = window.show();
         let _ = window.set_focus();
+        let _ = app.emit("presentation-mode", "tray");
     }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use tauri_plugin_autostart::ManagerExt;
+    let centered_mode = Arc::new(AtomicBool::new(true));
+    let single_instance_mode = Arc::clone(&centered_mode);
+    let setup_mode = Arc::clone(&centered_mode);
+    let focus_mode = Arc::clone(&centered_mode);
+    let tray_mode = Arc::clone(&centered_mode);
     #[cfg(target_os = "macos")]
     let autostart = tauri_plugin_autostart::Builder::new()
+        .arg("--from-autostart")
         .app_name("Регистр")
         .macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent);
     #[cfg(not(target_os = "macos"))]
-    let autostart = tauri_plugin_autostart::Builder::new().app_name("Регистр");
+    let autostart = tauri_plugin_autostart::Builder::new().arg("--from-autostart").app_name("Регистр");
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(move |app, args, _cwd| {
+            if args.iter().any(|arg| arg == "--from-autostart") { return; }
+            show_centered_window(app, &single_instance_mode);
+        }))
         .plugin(autostart.build())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .setup(|app| {
+        .setup(move |app| {
             let config_dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(&config_dir)?;
             let language_path = config_dir.join("language");
             let language = std::fs::read_to_string(&language_path).unwrap_or_default();
             let english = language.trim() == "en";
             let startup_enabled = app.autolaunch().is_enabled().unwrap_or(false);
+            let launched_from_autostart = std::env::args().any(|arg| arg == "--from-autostart");
+            if let Some(window) = app.get_webview_window("main") {
+                if launched_from_autostart {
+                    setup_mode.store(false, Ordering::Relaxed);
+                } else {
+                    let _ = window.set_size(LogicalSize::new(WINDOW_WIDTH, CENTERED_HEIGHT));
+                    let _ = window.center();
+                    let _ = window.show();
+                }
+            }
             let startup_label = if english { "Launch at login" } else { "Запускать при старте системы" };
             let quit_label = if english { "Quit" } else { "Выход" };
             let startup = CheckMenuItem::with_id(app, "startup", startup_label, true, startup_enabled, None::<&str>)?;
@@ -149,19 +199,21 @@ pub fn run() {
                     "quit" => app.exit(0),
                     _ => {}
                 })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event { show_window(tray.app_handle(), rect); }
+                .on_tray_icon_event(move |tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event { toggle_tray_window(tray.app_handle(), rect, &tray_mode); }
                 })
                 .build(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
             }
             if let tauri::WindowEvent::Focused(false) = event {
-                let _ = window.hide();
+                if !focus_mode.load(Ordering::Relaxed) {
+                    let _ = window.hide();
+                }
             }
         })
         .run(tauri::generate_context!())
