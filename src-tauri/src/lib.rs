@@ -58,6 +58,8 @@ fn mac_tray_image() -> tauri::image::Image<'static> {
 
 fn show_centered_window(app: &tauri::AppHandle, centered_mode: &AtomicBool) {
     centered_mode.store(true, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    let _ = app.set_dock_visibility(true);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.set_size(LogicalSize::new(WINDOW_WIDTH, CENTERED_HEIGHT));
@@ -73,12 +75,14 @@ fn toggle_tray_window(app: &tauri::AppHandle, tray_rect: tauri::Rect, centered_m
     if let Some(window) = app.get_webview_window("main") {
         let visible = window.is_visible().unwrap_or(false);
         let minimized = window.is_minimized().unwrap_or(false);
-        if visible && !minimized {
+        if visible && !minimized && window.is_focused().unwrap_or(false) {
             let _ = window.hide();
             return;
         }
 
         centered_mode.store(false, Ordering::Relaxed);
+        #[cfg(target_os = "macos")]
+        let _ = app.set_dock_visibility(true);
         let _ = window.unminimize();
         let _ = window.set_size(LogicalSize::new(WINDOW_WIDTH, TRAY_HEIGHT));
         let _ = window.set_always_on_top(true);
@@ -138,6 +142,8 @@ pub fn run() {
         .plugin(autostart.build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            app.handle().set_dock_visibility(true)?;
             let config_dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(&config_dir)?;
             let language_path = config_dir.join("language");
@@ -158,11 +164,13 @@ pub fn run() {
             let quit_label = if english { "Quit" } else { "Выход" };
             let startup = CheckMenuItem::with_id(app, "startup", startup_label, true, startup_enabled, None::<&str>)?;
             let startup_item = startup.clone();
+            let show_window = MenuItem::with_id(app, "show-window", if english { "Show window" } else { "Показать окно" }, true, None::<&str>)?;
+            let show_window_text = show_window.clone();
             let language_ru = CheckMenuItem::with_id(app, "language-ru", "Русский", true, !english, None::<&str>)?;
             let language_en = CheckMenuItem::with_id(app, "language-en", "English", true, english, None::<&str>)?;
             let language_menu = Submenu::with_items(app, if english { "Language" } else { "Язык / Language" }, true, &[&language_ru, &language_en])?;
             let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&startup, &language_menu, &quit])?;
+            let menu = Menu::with_items(app, &[&startup, &show_window, &language_menu, &quit])?;
             let handle = app.handle().clone();
             let startup_text = startup.clone();
             let quit_text = quit.clone();
@@ -170,6 +178,7 @@ pub fn run() {
             let ru_item = language_ru.clone();
             let en_item = language_en.clone();
             let saved_language_path = language_path.clone();
+            let open_window_mode = Arc::clone(&setup_mode);
             let tooltip_text = if english { "Register — text case converter" } else { "Регистр — изменение регистра текста" };
             #[cfg(target_os = "macos")]
             let tray_builder = TrayIconBuilder::with_id("registretto-tray").icon(mac_tray_image());
@@ -184,12 +193,16 @@ pub fn run() {
                         let enabled = startup_item.is_checked().unwrap_or(false);
                         if enabled { let _ = handle.autolaunch().enable(); } else { let _ = handle.autolaunch().disable(); }
                     }
+                    "show-window" => {
+                        show_centered_window(app, &open_window_mode);
+                    }
                     "language-ru" | "language-en" => {
                         let english = event.id().as_ref() == "language-en";
                         let _ = ru_item.set_checked(!english);
                         let _ = en_item.set_checked(english);
                         let _ = startup_text.set_text(if english { "Launch at login" } else { "Запускать при старте системы" });
                         let _ = quit_text.set_text(if english { "Quit" } else { "Выход" });
+                        let _ = show_window_text.set_text(if english { "Show window" } else { "Показать окно" });
                         let _ = language_title.set_text(if english { "Language" } else { "Язык / Language" });
                         if let Some(tray) = app.tray_by_id("registretto-tray") {
                             let _ = tray.set_tooltip(Some(if english { "Register — text case converter" } else { "Регистр — изменение регистра текста" }));
