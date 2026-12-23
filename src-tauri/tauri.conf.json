@@ -5,7 +5,7 @@
   "identifier": "ru.registretto.textcase",
   "build": { "beforeDevCommand": "npm run dev", "devUrl": "http://localhost:1420", "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
   "app": {
-    "windows": [{ "label": "main", "title": "Регистр", "width": 720, "height": 510, "minWidth": 620, "minHeight": 460, "resizable": true, "center": true, "visible": false, "decorations": true }],
+    "windows": [{ "label": "main", "title": "Регистр", "width": 500, "height": 302, "minWidth": 440, "minHeight": 300, "resizable": false, "center": false, "visible": false, "decorations": false, "transparent": true, "shadow": false, "alwaysOnTop": true }],
     "security": { "csp": null }
   },
   "bundle": { "active": true, "targets": ["nsis"], "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"], "category": "Utility", "shortDescription": "Быстрое изменение регистра текста" }
