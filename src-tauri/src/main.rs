@@ -120,6 +120,9 @@ fn main() {
         .manage(Shared::default())
         .invoke_handler(tauri::generate_handler![ui_state])
         .setup(|app| {
+            // macOS: живём только в строке меню, без значка в Dock
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let h = app.handle();
             TrayIconBuilder::with_id("main")
                 .icon(h.default_window_icon().unwrap().clone())

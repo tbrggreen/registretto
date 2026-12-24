@@ -24,6 +24,11 @@ textarea:focus-visible{outline:0}
 @media(prefers-reduced-motion:reduce){.unfold{animation:none}}
 ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
 li{padding:7px 4px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;cursor:pointer}
+main{flex-direction:row}
+main nav{flex-direction:column;width:30px}
+main nav button{width:100%;padding:3px 0}
+main nav hr{width:18px;height:1px;margin:2px 0}
+.cols{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 </style>
 <main>
   <nav>
@@ -31,6 +36,7 @@ li{padding:7px 4px;border-bottom:1px solid var(--line);white-space:nowrap;overfl
     <hr><button id="hist" data-title="hist">🕘</button><button id="clear" data-title="clear">✕</button>
     <span id="drag"></span><button id="min" data-title="min" hidden>—</button>
   </nav>
+  <div class="cols">
   <div class="field">
     <div class="head"><label for="src" data-t="src"></label><button id="paste" data-t="paste"></button></div>
     <textarea id="src"></textarea>
@@ -38,6 +44,7 @@ li{padding:7px 4px;border-bottom:1px solid var(--line);white-space:nowrap;overfl
   <div class="field">
     <div class="head"><label for="out" data-t="out"></label><span id="msg" role="status"></span><button id="copy" data-t="copy"></button></div>
     <textarea id="out" readonly></textarea>
+  </div>
   </div>
 </main>
 <section id="panel" hidden>
@@ -101,7 +108,7 @@ $('copy').onclick=async()=>{
 $('hist').onclick=()=>{list();$('panel').hidden=false};
 $('back').onclick=()=>$('panel').hidden=true;
 $('wipe').onclick=()=>{save([]);list()};
-$('min').onclick=()=>{record();getCurrentWindow().minimize()};
+$('min').onclick=()=>{record();const w=getCurrentWindow();navigator.platform.startsWith('Mac')?w.hide():w.minimize()};
 listen('mode',e=>setCompact(e.payload));
 listen('lang',e=>{lang=e.payload;i18n()});
 listen('hidden',record);

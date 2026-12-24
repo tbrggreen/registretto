@@ -1,6 +1,6 @@
 {
   "productName": "Регистр",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "identifier": "ru.registretto.textcase",
   "build": {
     "frontendDist": "../src"
@@ -13,7 +13,7 @@
         "label": "main",
         "title": "Регистр",
         "width": 320,
-        "height": 280,
+        "height": 248,
         "visible": false,
         "decorations": false,
         "transparent": true,
