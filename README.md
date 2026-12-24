@@ -1,6 +1,6 @@
-# Регистр
+# registretto
 
-![Окно приложения «Регистр»](screenshots/app-window.png)
+![Окно приложения registretto](screenshots/app-window.png)
 
 Небольшое tray/menu bar приложение для быстрого изменения регистра текста на Windows 11 и macOS. Работает локально, без сервера и без сетевых шрифтов.
 
