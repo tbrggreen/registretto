@@ -1,0 +1,114 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{color-scheme:light dark;--bg:#f7f8fa;--field:#fff;--text:#17202e;--line:#cdd3dd;--accent:#2457d6}
+@media(prefers-color-scheme:dark){:root{--bg:#1c2230;--field:#12161f;--text:#e8ecf4;--line:#394256;--accent:#7aa0ff}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:transparent;font:13px system-ui,sans-serif;color:var(--text)}
+main,#panel{position:fixed;inset:0;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--bg);border-radius:10px;border:1px solid var(--line)}
+nav,.row{display:flex;gap:4px;align-items:center}
+button{font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:3px 8px}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+hr{width:1px;height:18px;margin:0 2px;border:0;background:var(--line)}
+#drag{flex:1;align-self:stretch}
+textarea{flex:1;width:100%;min-height:0;resize:none;font:inherit;color:inherit;background:transparent;border:0;padding:4px 8px 6px}
+textarea:focus-visible{outline:0}
+.field{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--field);border:1px solid var(--line);border-radius:7px}
+.field:focus-within{outline:2px solid var(--accent)}
+.head{display:flex;align-items:center;gap:6px;padding:4px 4px 0 8px}
+.head label{margin-right:auto;opacity:.55}
+.head button{padding:1px 7px;font-size:12px}
+#msg{font-size:11px;text-align:right}
+.unfold{animation:unfold .14s ease-out}
+@keyframes unfold{from{opacity:0;transform:scale(.6)}}
+@media(prefers-reduced-motion:reduce){.unfold{animation:none}}
+ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+li{padding:7px 4px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;cursor:pointer}
+</style>
+<main>
+  <nav>
+    <button data-mode="upper">АБ</button><button data-mode="lower">аб</button><button data-mode="sent">Аб</button>
+    <hr><button id="hist" data-title="hist">🕘</button><button id="clear" data-title="clear">✕</button>
+    <span id="drag"></span><button id="min" data-title="min" hidden>—</button>
+  </nav>
+  <div class="field">
+    <div class="head"><label for="src" data-t="src"></label><button id="paste" data-t="paste"></button></div>
+    <textarea id="src"></textarea>
+  </div>
+  <div class="field">
+    <div class="head"><label for="out" data-t="out"></label><span id="msg" role="status"></span><button id="copy" data-t="copy"></button></div>
+    <textarea id="out" readonly></textarea>
+  </div>
+</main>
+<section id="panel" hidden>
+  <div class="row"><button id="back" data-t="back"></button><button id="wipe" data-t="wipe"></button></div>
+  <p id="empty" data-t="empty"></p><ul id="list"></ul>
+</section>
+<script>
+const {core:{invoke},event:{listen},window:{getCurrentWindow},clipboardManager:clip}=window.__TAURI__;
+const $=id=>document.getElementById(id);
+const T={
+ ru:{upper:'ВЕРХНИЙ РЕГИСТР',lower:'нижний регистр',sent:'Регистр предложений',hist:'История',clear:'Очистить поля',min:'Свернуть',src:'Исходный текст',out:'Результат',paste:'Вставить',copy:'Копировать',back:'Назад',wipe:'Очистить историю',empty:'История пуста. Скопируйте результат, и он появится здесь.',perr:'Не удалось прочитать текст из буфера',cerr:'Не удалось скопировать',done:'Скопировано'},
+ en:{upper:'UPPERCASE',lower:'lowercase',sent:'Sentence case',hist:'History',clear:'Clear fields',min:'Minimize',src:'Source text',out:'Result',paste:'Paste',copy:'Copy',back:'Back',wipe:'Clear history',empty:'No history yet. Copy a result and it appears here.',perr:'Could not read text from the clipboard',cerr:'Could not copy',done:'Copied'}};
+const F={upper:s=>s.toUpperCase(),lower:s=>s.toLowerCase(),
+ sent:s=>s.toLowerCase().replace(/(^|[.!?…]\s+|\n\s*)([^\p{L}\p{N}]*)(\p{L})/gu,(_,a,b,c)=>a+b+c.toUpperCase())};
+let mode='upper',lang='ru';
+
+const save=h=>{for(;;h.pop()){try{localStorage.history=JSON.stringify(h);return}catch{if(!h.length)return}}};
+function load(){
+  let h=[];try{h=JSON.parse(localStorage.history||'[]')}catch{}
+  h=h.filter(e=>Date.now()-e.at<864e5).slice(0,100);save([...h]);return h;
+}
+function record(){
+  const src=$('src').value;if(!src.trim())return;
+  const h=load();if(h[0]&&h[0].src===src&&h[0].mode===mode)return;
+  save([{src,out:F[mode](src),mode,at:Date.now()},...h].slice(0,100));
+  if(!$('panel').hidden)list();
+}
+function render(){
+  $('out').value=F[mode]($('src').value);$('msg').textContent='';
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+}
+function list(){
+  const h=load();$('empty').hidden=h.length>0;
+  $('list').replaceChildren(...h.map(e=>{
+    const li=document.createElement('li');
+    li.textContent=new Date(e.at).toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'})+'  '+e.out;
+    li.tabIndex=0;
+    const restore=()=>{mode=e.mode;$('src').value=e.src;render();$('out').value=e.out;$('panel').hidden=true};
+    li.ondblclick=restore;li.onkeydown=k=>{if(k.key==='Enter')restore()};
+    return li;
+  }));
+}
+function i18n(){
+  const t=T[lang];document.documentElement.lang=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
+  document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t[e.dataset.ph]);
+  document.querySelectorAll('[data-title]').forEach(e=>e.title=t[e.dataset.title]);
+  document.querySelectorAll('[data-mode]').forEach(e=>e.title=t[e.dataset.mode]);
+  $('msg').textContent='';if(!$('panel').hidden)list();
+}
+const setCompact=c=>{$('min').hidden=c;$('drag').toggleAttribute('data-tauri-drag-region',!c)};
+
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render()});
+$('src').oninput=render;
+$('clear').onclick=()=>{$('src').value='';render()};
+$('paste').onclick=async()=>{try{$('src').value=await clip.readText();render()}catch{$('msg').textContent=T[lang].perr}};
+$('copy').onclick=async()=>{
+  if(!$('out').value)return;
+  try{await clip.writeText($('out').value);record();$('msg').textContent=T[lang].done}catch{$('msg').textContent=T[lang].cerr}
+};
+$('hist').onclick=()=>{list();$('panel').hidden=false};
+$('back').onclick=()=>$('panel').hidden=true;
+$('wipe').onclick=()=>{save([]);list()};
+$('min').onclick=()=>{record();getCurrentWindow().minimize()};
+listen('mode',e=>setCompact(e.payload));
+listen('lang',e=>{lang=e.payload;i18n()});
+listen('hidden',record);
+listen('unfold',({payload:[x,below]})=>{
+  const b=document.body;b.style.transformOrigin=`${x}px ${below?'0':'100%'}`;
+  b.classList.remove('unfold');void b.offsetWidth;b.classList.add('unfold');
+});
+invoke('ui_state').then(([c,l])=>{setCompact(c);lang=l;i18n()});
+load();render();i18n();
+</script>
